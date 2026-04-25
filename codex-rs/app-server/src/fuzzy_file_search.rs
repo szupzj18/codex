@@ -46,6 +46,7 @@ pub(crate) async fn run_fuzzy_file_search(
                 limit,
                 threads,
                 compute_indices: true,
+                respect_gitignore: false,
                 ..Default::default()
             },
             Some(cancellation_flag),
@@ -148,6 +149,7 @@ pub(crate) fn start_fuzzy_file_search_session(
             limit,
             threads,
             compute_indices: true,
+            respect_gitignore: false,
             ..Default::default()
         },
         reporter,

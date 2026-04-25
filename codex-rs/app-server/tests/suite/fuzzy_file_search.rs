@@ -295,6 +295,57 @@ async fn test_fuzzy_file_search_sorts_and_includes_indices() -> Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_fuzzy_file_search_includes_gitignored_files() -> Result<()> {
+    let codex_home = TempDir::new()?;
+    create_config_toml(codex_home.path())?;
+    let root = TempDir::new()?;
+
+    std::fs::create_dir_all(root.path().join(".git"))?;
+    std::fs::write(root.path().join(".gitignore"), "playground/\n")?;
+    std::fs::create_dir_all(root.path().join("playground"))?;
+    std::fs::write(
+        root.path().join("playground/experiment.py"),
+        "print('hi')\n",
+    )?;
+
+    let mut mcp = McpProcess::new(codex_home.path()).await?;
+    timeout(DEFAULT_READ_TIMEOUT, mcp.initialize()).await??;
+
+    let root_path = root.path().to_string_lossy().to_string();
+    let request_id = mcp
+        .send_fuzzy_file_search_request(
+            "experiment",
+            vec![root_path.clone()],
+            /*cancellation_token*/ None,
+        )
+        .await?;
+
+    let resp: JSONRPCResponse = timeout(
+        DEFAULT_READ_TIMEOUT,
+        mcp.read_stream_until_response_message(RequestId::Integer(request_id)),
+    )
+    .await??;
+
+    assert_eq!(
+        resp.result,
+        json!({
+            "files": [
+                {
+                    "root": root_path,
+                    "path": "playground/experiment.py",
+                    "match_type": "file",
+                    "file_name": "experiment.py",
+                    "score": 259,
+                    "indices": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+                },
+            ]
+        })
+    );
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn test_fuzzy_file_search_accepts_cancellation_token() -> Result<()> {
     let codex_home = TempDir::new()?;
     create_config_toml(codex_home.path())?;
@@ -365,6 +416,47 @@ async fn test_fuzzy_file_search_session_streams_updates() -> Result<()> {
     assert_eq!(payload.files[0].path, "alpha.txt");
     let completed = wait_for_session_completed(&mut mcp, session_id).await?;
     assert_eq!(completed.session_id, session_id);
+
+    mcp.stop_fuzzy_file_search_session(session_id).await?;
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn test_fuzzy_file_search_session_includes_gitignored_files() -> Result<()> {
+    let codex_home = TempDir::new()?;
+    let root = TempDir::new()?;
+    std::fs::create_dir_all(root.path().join(".git"))?;
+    std::fs::write(root.path().join(".gitignore"), "playground/\n")?;
+    std::fs::create_dir_all(root.path().join("playground"))?;
+    std::fs::write(
+        root.path().join("playground/experiment.py"),
+        "print('hi')\n",
+    )?;
+
+    let mut mcp = initialized_mcp(&codex_home).await?;
+    let session_id = "session-ignored-files";
+    let root_path = root.path().to_string_lossy().to_string();
+    mcp.start_fuzzy_file_search_session(session_id, vec![root_path.clone()])
+        .await?;
+    mcp.update_fuzzy_file_search_session(session_id, "experiment")
+        .await?;
+
+    let update =
+        wait_for_session_updated(&mut mcp, session_id, "experiment", FileExpectation::Any).await?;
+    assert_eq!(
+        serde_json::to_value(update.files)?,
+        json!([
+            {
+                "root": root_path,
+                "path": "playground/experiment.py",
+                "match_type": "file",
+                "file_name": "experiment.py",
+                "score": 259,
+                "indices": [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+            },
+        ])
+    );
 
     mcp.stop_fuzzy_file_search_session(session_id).await?;
 
