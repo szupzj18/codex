@@ -489,6 +489,9 @@ pub struct ConfigToml {
     /// Lifecycle hooks configured inline in TOML plus user-level overrides.
     pub hooks: Option<HooksToml>,
 
+    /// Whether to load managed lifecycle hooks. Defaults to true and is read only from user config.
+    pub managed_hooks_enabled: Option<bool>,
+
     /// User-level plugin config entries keyed by plugin name.
     #[serde(default)]
     pub plugins: HashMap<String, PluginConfig>,

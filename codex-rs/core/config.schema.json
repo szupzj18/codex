@@ -7333,6 +7333,10 @@
       ],
       "description": "Directory where Codex writes log files. Setting this value explicitly also enables the TUI text log in this directory. Defaults to `$CODEX_HOME/log`."
     },
+    "managed_hooks_enabled": {
+      "description": "Whether to load managed lifecycle hooks. Defaults to true and is read only from user config.",
+      "type": "boolean"
+    },
     "marketplaces": {
       "additionalProperties": {
         "$ref": "#/definitions/MarketplaceConfig"

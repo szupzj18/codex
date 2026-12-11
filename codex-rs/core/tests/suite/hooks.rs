@@ -94,13 +94,7 @@ const SECOND_CONTINUATION_PROMPT: &str = "Now tighten it to just: meow.";
 const BLOCKED_PROMPT_CONTEXT: &str = "Remember the blocked lighthouse note.";
 const PERMISSION_REQUEST_HOOK_MATCHER: &str = "^Bash$";
 const PERMISSION_REQUEST_ALLOW_REASON: &str = "should not be used for allow";
-
-#[tokio::test]
-async fn managed_hook_discovery_failure_rejects_session_startup_when_hooks_enabled() -> Result<()> {
-    let server = start_mock_server().await;
-    let mut builder = test_codex().with_cloud_config_bundle(
-        CloudConfigBundleFixture::loader_with_enterprise_requirement(
-            r#"
+const INVALID_MANAGED_HOOK_REQUIREMENT: &str = r#"
 [hooks]
 
 [[hooks.PreToolUse]]
@@ -109,7 +103,14 @@ matcher = "["
 [[hooks.PreToolUse.hooks]]
 type = "command"
 command = "echo managed"
-"#,
+"#;
+
+#[tokio::test]
+async fn managed_hook_discovery_failure_rejects_session_startup_when_hooks_enabled() -> Result<()> {
+    let server = start_mock_server().await;
+    let mut builder = test_codex().with_cloud_config_bundle(
+        CloudConfigBundleFixture::loader_with_enterprise_requirement(
+            INVALID_MANAGED_HOOK_REQUIREMENT,
         ),
     );
 
@@ -123,6 +124,24 @@ command = "echo managed"
         "unexpected managed hook startup error: {error}"
     );
 
+    Ok(())
+}
+
+#[tokio::test]
+async fn managed_hooks_disabled_in_user_config_allow_session_startup() -> Result<()> {
+    let home = Arc::new(TempDir::new()?);
+    fs::write(
+        home.path().join("config.toml"),
+        "managed_hooks_enabled = false\n",
+    )?;
+    let server = start_mock_server().await;
+    let mut builder = test_codex().with_home(home).with_cloud_config_bundle(
+        CloudConfigBundleFixture::loader_with_enterprise_requirement(
+            INVALID_MANAGED_HOOK_REQUIREMENT,
+        ),
+    );
+
+    builder.build_with_auto_env(&server).await?;
     Ok(())
 }
 

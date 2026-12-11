@@ -81,13 +81,18 @@ struct NormalizedHandler {
 
 #[derive(Clone, Copy)]
 struct HookDiscoveryPolicy {
+    managed_hooks_enabled: bool,
     allow_managed_hooks_only: bool,
     bypass_hook_trust: bool,
 }
 
 impl HookDiscoveryPolicy {
     fn allows(self, source: &HookHandlerSource<'_>) -> bool {
-        !self.allow_managed_hooks_only || source.is_managed
+        if source.is_managed {
+            self.managed_hooks_enabled
+        } else {
+            !self.allow_managed_hooks_only
+        }
     }
 }
 
@@ -105,6 +110,14 @@ pub(crate) fn discover_handlers(
     let mut visited_json_hook_folders = HashSet::new();
     let hook_states = hook_states_from_stack(config_layer_stack);
     let policy = HookDiscoveryPolicy {
+        managed_hooks_enabled: config_layer_stack
+            .and_then(ConfigLayerStack::effective_user_config)
+            .and_then(|config| {
+                config
+                    .get("managed_hooks_enabled")
+                    .and_then(TomlValue::as_bool)
+            })
+            .unwrap_or(true),
         allow_managed_hooks_only: config_layer_stack.is_some_and(|config_layer_stack| {
             config_layer_stack
                 .requirements()

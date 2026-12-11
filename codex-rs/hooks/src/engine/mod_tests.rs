@@ -1154,6 +1154,77 @@ fn requirements_managed_hooks_load_when_managed_dir_is_missing() {
 }
 
 #[test]
+fn user_managed_hooks_toggle_filters_only_managed_sources() {
+    let temp = tempdir().expect("create temp dir");
+    let root = AbsolutePathBuf::from_absolute_path(temp.path()).expect("absolute test directory");
+    let managed_hooks =
+        managed_hooks_for_current_platform(&root, pre_tool_use_hook_events("echo required"));
+    let (requirements, requirements_toml) = requirements_with_managed_hooks_only(
+        /*allow_managed_hooks_only*/ false,
+        Some(managed_hooks),
+    );
+    let mut user_config = config_toml_with_pre_tool_use("echo user");
+    user_config
+        .as_table_mut()
+        .expect("user config table")
+        .insert(
+            "managed_hooks_enabled".to_string(),
+            TomlValue::Boolean(false),
+        );
+    let layers = ConfigLayerStack::new(
+        vec![
+            ConfigLayerEntry::new(
+                ConfigLayerSource::System {
+                    file: root.join("system/config.toml"),
+                },
+                config_toml_with_pre_tool_use("echo system"),
+            ),
+            ConfigLayerEntry::new(
+                ConfigLayerSource::User {
+                    file: root.join("user/config.toml"),
+                    profile: None,
+                },
+                user_config,
+            ),
+            ConfigLayerEntry::new(
+                ConfigLayerSource::Project {
+                    dot_codex_folder: root.join("project/.codex"),
+                },
+                "managed_hooks_enabled = true"
+                    .parse::<TomlValue>()
+                    .expect("project config"),
+            ),
+        ],
+        requirements,
+        requirements_toml,
+    )
+    .expect("config layer stack");
+
+    let discovered = super::discovery::discover_handlers(
+        Some(&layers),
+        Vec::new(),
+        Vec::new(),
+        /*bypass_hook_trust*/ true,
+    );
+    assert_eq!(
+        discovered
+            .hook_entries
+            .iter()
+            .map(|hook| hook.source)
+            .collect::<Vec<_>>(),
+        vec![HookSource::User],
+    );
+    assert_eq!(
+        discovered
+            .handlers
+            .iter()
+            .map(|handler| handler.source)
+            .collect::<Vec<_>>(),
+        vec![HookSource::User],
+    );
+}
+
+#[test]
 fn allow_managed_hooks_only_false_keeps_unmanaged_hooks() {
     let temp = tempdir().expect("create temp dir");
     let config_path =
