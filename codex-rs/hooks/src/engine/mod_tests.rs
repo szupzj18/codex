@@ -1191,9 +1191,12 @@ fn user_managed_hooks_toggle_filters_only_managed_sources() {
                     dot_codex_folder: root.join("project/.codex"),
                 },
                 TomlValue::Table(
-                    [("managed_hooks_enabled".to_string(), TomlValue::Boolean(true))]
-                        .into_iter()
-                        .collect(),
+                    [(
+                        "managed_hooks_enabled".to_string(),
+                        TomlValue::Boolean(true),
+                    )]
+                    .into_iter()
+                    .collect(),
                 ),
             ),
         ],
