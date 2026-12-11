@@ -1190,9 +1190,11 @@ fn user_managed_hooks_toggle_filters_only_managed_sources() {
                 ConfigLayerSource::Project {
                     dot_codex_folder: root.join("project/.codex"),
                 },
-                "managed_hooks_enabled = true"
-                    .parse::<TomlValue>()
-                    .expect("project config"),
+                TomlValue::Table(
+                    [("managed_hooks_enabled".to_string(), TomlValue::Boolean(true))]
+                        .into_iter()
+                        .collect(),
+                ),
             ),
         ],
         requirements,
